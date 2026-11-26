@@ -15,6 +15,15 @@ import { isTransparent } from './util.js';
 
 var docOrderindex = 0;
 
+// checkVisibility() avoids the forced layout of jQuery's :visible.  jQuery
+// confirms a "hidden", as the two differ on content-visibility: hidden.
+function isRendered(e) {
+    if (typeof e.checkVisibility === 'function') {
+        return e.checkVisibility() || $(e).is(':visible');
+    }
+    return $(e).is(':visible');
+}
+
 export class IXNode {
     constructor(id, wrapperNodes, docIndex) {
         this.wrapperNodes = wrapperNodes;
@@ -46,6 +55,7 @@ export class IXNode {
     }
 
     htmlHidden() {
-        return this.wrapperNodes.filter(':not(.ixbrl-no-highlight)').is(':hidden') || this.wrapperNodes.is((i,e) => isTransparent($(e).css('color')));
+        return this.wrapperNodes.filter(':not(.ixbrl-no-highlight)').toArray().some(e => !isRendered(e))
+            || this.wrapperNodes.is((i,e) => isTransparent($(e).css('color')));
     }
 }
