@@ -297,3 +297,20 @@ export function moveNonAppAttributes(fromElement, toElement) {
         }
     }
 }
+
+/*
+ * The URL of the viewer's config file, beside the viewer script, or null when
+ * there is none to fetch: a script loaded from a file, or one with no URL to
+ * resolve against (inlined as a data: URI, or an inline script with no src).
+ */
+export function viewerConfigUrl(scriptSrc) {
+    let configUrl;
+    try {
+        configUrl = new URL("ixbrlviewer.config.json", scriptSrc);
+    }
+    catch {
+        return null;
+    }
+    return configUrl.protocol == 'file:' ? null : configUrl;
+}
+

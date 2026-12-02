@@ -2,6 +2,7 @@
 
 import $ from 'jquery'
 import { iXBRLViewer } from "./ixbrlviewer.js";
+import { viewerConfigUrl } from "./util.js";
 
 const scriptSrc = document.currentScript.src;
 
@@ -9,8 +10,8 @@ $(() => {
     const options = {
         showValidationWarningOnStart: true,
     };
-    const configUrl = new URL("ixbrlviewer.config.json", scriptSrc);
-    if (configUrl.protocol != 'file:') {
+    const configUrl = viewerConfigUrl(scriptSrc);
+    if (configUrl !== null) {
         options["configUrl"] = configUrl;
     }
 

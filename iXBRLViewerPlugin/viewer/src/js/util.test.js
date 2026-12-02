@@ -1,6 +1,6 @@
 // See COPYRIGHT.md for copyright information
 
-import { xbrlDateToMoment, momentToHuman, formatNumber, wrapLabel, escapeRegex, truncateLabel, getIXHiddenLinkStyle, runGenerator } from "./util.js"
+import { xbrlDateToMoment, momentToHuman, formatNumber, wrapLabel, escapeRegex, truncateLabel, getIXHiddenLinkStyle, runGenerator, viewerConfigUrl } from "./util.js"
 import moment from 'moment';
 import { MessageChannel as NodeMessageChannel } from 'worker_threads';
 import "./moment-jest.js";
@@ -260,3 +260,23 @@ describe("Get IX Hidden Link Style", () => {
         expect(id).toEqual(null);
     })
 });
+
+describe("viewerConfigUrl", () => {
+    test("beside a script served over http", () => {
+        expect(viewerConfigUrl("https://example.com/viewer/ixbrlviewer.js").href)
+            .toBe("https://example.com/viewer/ixbrlviewer.config.json");
+    });
+
+    test("none for a script loaded from a file", () => {
+        expect(viewerConfigUrl("file:///C:/reports/ixbrlviewer.js")).toBeNull();
+    });
+
+    test("none for a script inlined as a data: URI", () => {
+        expect(viewerConfigUrl("data:text/javascript;base64,AAAA")).toBeNull();
+    });
+
+    test("none for an inline script, which has no src", () => {
+        expect(viewerConfigUrl("")).toBeNull();
+    });
+});
+
