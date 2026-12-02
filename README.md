@@ -185,6 +185,10 @@ Notes:
   2. A relative url to the downloaded ixviewer.js from github
   3. A relative url to the locally built ixviewer.js
 
+- With `--viewer-inline-script`, the viewer script is embedded in the viewer
+  HTML file instead of being copied beside it, so the viewer is a single file
+  that can be sent as it is and opened directly from disk, with no web server.
+
 ### Preparing an iXBRL document set
 
 The iXBRL Viewer supports Inline XBRL document sets.  This requires the `inlineXbrlDocumentSet` plugin.

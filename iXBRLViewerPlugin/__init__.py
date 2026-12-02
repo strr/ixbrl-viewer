@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import base64
 import io
 import logging
 import os
@@ -43,6 +44,7 @@ from .constants import (
     ERROR_MESSAGE_CODE,
     EXCEPTION_MESSAGE_CODE,
     FEATURE_CONFIGS,
+    INFO_MESSAGE_CODE,
 )
 from .iXBRLViewer import IXBRLViewerBuilder, IXBRLViewerBuilderError, isInlineDoc
 from .plugin import IXBRLViewerPluginData
@@ -96,6 +98,13 @@ def iXBRLViewerCommandLineOptionExtender(parser: OptionParser, *args: Any, **kwa
                       help="Prevent copying the iXBRL Viewer's JavaScript file from '--viewer-url' into the output directory."
                            " If used, the iXBRL Viewer HTML file will reference the '--viewer-url' directly."
                            " It must be a valid script location at the time the viewer is opened in a browser.")
+    parser.add_option("--viewer-inline-script",
+                      action="store_true",
+                      dest="viewerInlineScript",
+                      default=False,
+                      help="Embed the iXBRL Viewer's JavaScript file from '--viewer-url' in the HTML file as a data: URI,"
+                           " instead of copying or referencing it, so that the viewer is a single file that works"
+                           " anywhere, including opened directly from disk. Cannot be used with '--use-stub-viewer'.")
     parser.add_option("--viewer-validation-messages",
                       dest="validationMessages",
                       action="store_true",
@@ -178,6 +187,7 @@ def generateViewer(
         zipViewerOutput: bool = False,
         packageDownloadURL: str | None = None,
         copyScript: bool = True,
+        inlineScript: bool = False,
 ) -> None:
     """
     Generate and save an iXBRL viewer at the given destination (file, directory, or in-memory file) with the given viewer script URL.
@@ -190,6 +200,7 @@ def generateViewer(
     :param zipViewerOutput: True if the destination is a zip archive.
     :param packageDownloadURL: Optional URL to use as the report package download URL.
     :param copyScript: Controls if the script referenced by viewerURL is copied into the output directory, or directly set as the 'src' value of the script tag in the HTML iXBRL Viewer.
+    :param inlineScript: If True, the script referenced by viewerURL is embedded in the HTML iXBRL Viewer as a data: URI, and not copied. Takes precedence over copyScript.
     """
     # extend XBRL-loaded run processing for this option
     abortGenerationMsg = "Skipping iXBRL Viewer generation."
@@ -207,27 +218,19 @@ def generateViewer(
         return
 
     copyScriptPath = None
-    if copyScript:
-        originalViewerURL = viewerURL
-        viewerPath = None
-        if isHttpUrl(originalViewerURL):
-            cacheScript = cntlr.webCache.getfilename(originalViewerURL)
-            if cacheScript and (cacheScriptPath := Path(cacheScript)).is_file():
-                viewerPath = cacheScriptPath
-            else:
-                downloadFailedErrorMessage = f"Unable to download iXBRL Viewer script '{originalViewerURL}'."
-                if cntlr.webCache.workOffline:
-                    downloadFailedErrorMessage += " Disable offline mode and try again."
-                cntlr.addToLog(f"{downloadFailedErrorMessage} {abortGenerationMsg}", messageCode=EXCEPTION_MESSAGE_CODE)
-                return
-
-        if not viewerPath:
-            viewerPath = Path(viewerURL)
-        copyScriptPath = viewerPath.resolve()
-        viewerURL = viewerPath.name
-        if not viewerPath.is_file():
-            cntlr.addToLog(f"iXBRL Viewer script not found at '{viewerPath}'. {abortGenerationMsg}", messageCode=EXCEPTION_MESSAGE_CODE)
+    if inlineScript:
+        if bldr.useStubViewer:
+            cntlr.addToLog(f"The viewer script cannot be inlined in a stub viewer. {abortGenerationMsg}", messageCode=ERROR_MESSAGE_CODE)
             return
+        if (viewerPath := _localScriptPath(cntlr, viewerURL, abortGenerationMsg)) is None:
+            return
+        cntlr.addToLog(f"Inlining script from {viewerPath}", messageCode=INFO_MESSAGE_CODE)
+        viewerURL = "data:text/javascript;base64," + base64.b64encode(viewerPath.read_bytes()).decode("ascii")
+    elif copyScript:
+        if (viewerPath := _localScriptPath(cntlr, viewerURL, abortGenerationMsg)) is None:
+            return
+        copyScriptPath = viewerPath
+        viewerURL = viewerPath.name
 
     try:
         iv = bldr.createViewer(scriptUrl=viewerURL, showValidations=showValidationMessages, packageDownloadURL=packageDownloadURL)
@@ -239,6 +242,27 @@ def generateViewer(
         tb = traceback.format_tb(sys.exc_info()[2])
         cntlr.addToLog(f"Exception {ex} \nTraceback {tb}", messageCode=EXCEPTION_MESSAGE_CODE)
     resetPluginData(cntlr)
+
+
+def _localScriptPath(cntlr: Cntlr, viewerURL: str, abortGenerationMsg: str) -> Path | None:
+    """
+    The viewer script as a local file: from the web cache if viewerURL is an HTTP URL (downloading it if
+    needed), else viewerURL as a file path. Logs why and returns None if there is no such file.
+    """
+    if isHttpUrl(viewerURL):
+        cacheScript = cntlr.webCache.getfilename(viewerURL)
+        if cacheScript and (cacheScriptPath := Path(cacheScript)).is_file():
+            return cacheScriptPath.resolve()
+        downloadFailedErrorMessage = f"Unable to download iXBRL Viewer script '{viewerURL}'."
+        if cntlr.webCache.workOffline:
+            downloadFailedErrorMessage += " Disable offline mode and try again."
+        cntlr.addToLog(f"{downloadFailedErrorMessage} {abortGenerationMsg}", messageCode=EXCEPTION_MESSAGE_CODE)
+        return None
+    viewerPath = Path(viewerURL)
+    if not viewerPath.is_file():
+        cntlr.addToLog(f"iXBRL Viewer script not found at '{viewerPath}'. {abortGenerationMsg}", messageCode=EXCEPTION_MESSAGE_CODE)
+        return None
+    return viewerPath.resolve()
 
 
 def getFeaturesFromOptions(options: argparse.Namespace | OptionParser) -> dict[str, Any]:
@@ -275,6 +299,7 @@ def iXBRLViewerCommandLineFilingEnd(cntlr: Cntlr, options: argparse.Namespace, *
         saveViewerDest=options.saveViewerDest or kwargs.get("responseZipStream"),
         viewerURL=options.viewerURL,
         copyScript=not options.viewerNoCopyScript,
+        inlineScript=getattr(options, "viewerInlineScript", False),
         showValidationMessages=options.validationMessages,
         zipViewerOutput=options.zipViewerOutput,
         packageDownloadURL=options.packageDownloadURL,
