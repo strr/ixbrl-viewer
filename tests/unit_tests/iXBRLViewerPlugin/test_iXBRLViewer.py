@@ -154,6 +154,57 @@ class TestNamespaceMap:
         # Stash should not retroactively change the bound prefix
         assert ns_map.getPrefix("http://example.com") == "ns0"
 
+    def test_stashReportNSMap_prefers_prefix_declared_in_report(self):
+        """
+        A prefix the report's own documents declare takes precedence over
+        Arelle's map, which is built from the taxonomy.
+        """
+        ns_map = NamespaceMap()
+        report = Mock()
+        report.prefixedNamespaces = {"taxonomyprefix": "http://example.com"}
+        report.ixdsHtmlElements = [etree.Element("html", nsmap={"reportprefix": "http://example.com", None: "http://www.w3.org/1999/xhtml"})]
+        ns_map.stashReportNSMap(report)
+        assert ns_map.getPrefix("http://example.com") == "reportprefix"
+
+    def test_getPrefix_clash_uses_report_prefix(self):
+        """
+        If the preferred prefix is already bound to another namespace (two DTR
+        versions whose schemas both use "dtr-types"), the prefix the report
+        declares for the namespace is used before a numbered suffix.
+        """
+        ns_map = NamespaceMap()
+        report = Mock()
+        report.prefixedNamespaces = {}
+        report.ixdsHtmlElements = [etree.Element("html", nsmap={
+            "dtr-types": "http://www.xbrl.org/dtr/type/2024-01-31",
+            "dtr-2022": "http://www.xbrl.org/dtr/type/2022-03-31",
+        })]
+        ns_map.stashReportNSMap(report)
+        assert ns_map.getPrefix("http://www.xbrl.org/dtr/type/2024-01-31", "dtr-types") == "dtr-types"
+        assert ns_map.getPrefix("http://www.xbrl.org/dtr/type/2022-03-31", "dtr-types") == "dtr-2022"
+
+    def test_stashReportNSMap_reads_entry_point_root_without_document_set(self):
+        """
+        A report loaded without the document set plugin has no inline document
+        list: the entry point's own root gives the report's declarations.
+        """
+        ns_map = NamespaceMap()
+        report = Mock()
+        report.prefixedNamespaces = {}
+        report.ixdsHtmlElements = None
+        report.modelDocument.xmlRootElement = etree.Element("html", nsmap={"reportprefix": "http://example.com"})
+        ns_map.stashReportNSMap(report)
+        assert ns_map.getPrefix("http://example.com") == "reportprefix"
+
+    def test_getPrefix_clash_without_report_prefix_numbers(self):
+        """
+        If the preferred prefix is taken and the report has no prefix of its own
+        for the namespace, a numbered suffix is still used.
+        """
+        ns_map = NamespaceMap()
+        assert ns_map.getPrefix("http://a.example.com", "p") == "p"
+        assert ns_map.getPrefix("http://b.example.com", "p") == "p0"
+
 
 class TestIXBRLViewer:
 

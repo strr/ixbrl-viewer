@@ -78,24 +78,28 @@ class NamespaceMap:
         Get the prefix for the specified namespace.
 
         If no prefix is yet defined, define one using the preferred prefix, if
-        provided and not yet used, otherwise add a number to the end of the preferred
-        prefix (or the string "ns")
+        provided and not yet used, otherwise the report's prefix for the
+        namespace, if it has one and it is not yet used, otherwise add a number to
+        the end of the preferred prefix (or the report's, or the string "ns")
         """
 
         if (boundPrefix := self._nsmap.get(ns, None)) is not None:
             return boundPrefix
 
-        if preferredPrefix is None:
-            # For example, EE2.0 fact values (expanded names) get turned in to
-            # QNames without a prefix but the report will know the prefix
-            preferredPrefix = self._reportNsMap.get(ns, None)
+        # For example, EE2.0 fact values (expanded names) get turned in to QNames
+        # without a prefix but the report will know the prefix; and two namespaces
+        # whose schemas use the same prefix (two DTR versions) can each have the
+        # prefix the report declares for them
+        reportPrefix = self._reportNsMap.get(ns, None)
 
         all_bound_prefixes = self._nsmap.values()
 
         if preferredPrefix and preferredPrefix not in all_bound_prefixes:
             chosenPrefix = preferredPrefix
+        elif reportPrefix and reportPrefix not in all_bound_prefixes:
+            chosenPrefix = reportPrefix
         else:
-            p = preferredPrefix if preferredPrefix else "ns"
+            p = preferredPrefix or reportPrefix or "ns"
             n = 0
             while (chosenPrefix := f"{p}{n}") in all_bound_prefixes:
                 n += 1
@@ -117,10 +121,27 @@ class NamespaceMap:
 
     def stashReportNSMap(self, report: ModelXbrl) -> None:
         """
-        Stash a copy of Arelle's prefix/namespace map in case it can be used
-        later to find a preferred prefix.
+        Stash a copy of Arelle's prefix/namespace map, and the prefixes the
+        report's own documents declare (which take precedence), in case they can be
+        used later to find a prefix. Arelle's map takes the declarations on the
+        entry point's root, which for an inline document set is not a document of
+        the report, and leaves out a namespace whose schema's prefix is taken by
+        another namespace (two DTR versions both using "dtr-types").
         """
         self._reportNsMap = {ns: p for p, ns in report.prefixedNamespaces.items()}
+        for element in self._reportRoots(report):
+            self._reportNsMap.update((ns, p) for p, ns in element.nsmap.items() if p)
+
+    @staticmethod
+    def _reportRoots(report: ModelXbrl) -> list[etree._Element]:
+        """The root elements of the report's own documents: the inline documents
+        of a document set, otherwise the entry point's root."""
+        elements = getattr(report, "ixdsHtmlElements", None)
+        if isinstance(elements, list) and elements:
+            return elements
+        document = getattr(report, "modelDocument", None)
+        root = getattr(document, "xmlRootElement", None)
+        return [root] if isinstance(root, etree._Element) else []
 
 
 class IXBRLViewerBuilderError(Exception):
