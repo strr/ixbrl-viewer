@@ -104,7 +104,8 @@ def iXBRLViewerCommandLineOptionExtender(parser: OptionParser, *args: Any, **kwa
                       default=False,
                       help="Embed the iXBRL Viewer's JavaScript file from '--viewer-url' in the HTML file as a data: URI,"
                            " instead of copying or referencing it, so that the viewer is a single file that works"
-                           " anywhere, including opened directly from disk. Cannot be used with '--use-stub-viewer'.")
+                           " anywhere, including opened directly from disk."
+                           " Cannot be used with '--viewer-no-copy-script' or '--use-stub-viewer'.")
     parser.add_option("--viewer-validation-messages",
                       dest="validationMessages",
                       action="store_true",
@@ -200,7 +201,7 @@ def generateViewer(
     :param zipViewerOutput: True if the destination is a zip archive.
     :param packageDownloadURL: Optional URL to use as the report package download URL.
     :param copyScript: Controls if the script referenced by viewerURL is copied into the output directory, or directly set as the 'src' value of the script tag in the HTML iXBRL Viewer.
-    :param inlineScript: If True, the script referenced by viewerURL is embedded in the HTML iXBRL Viewer as a data: URI, and not copied. Takes precedence over copyScript.
+    :param inlineScript: If True, the script referenced by viewerURL is embedded in the HTML iXBRL Viewer as a data: URI instead of being copied. Requires copyScript, and not a stub viewer.
     """
     # extend XBRL-loaded run processing for this option
     abortGenerationMsg = "Skipping iXBRL Viewer generation."
@@ -219,6 +220,9 @@ def generateViewer(
 
     copyScriptPath = None
     if inlineScript:
+        if not copyScript:
+            cntlr.addToLog(f"The viewer script cannot be both inlined and referenced without copying. {abortGenerationMsg}", messageCode=ERROR_MESSAGE_CODE)
+            return
         if bldr.useStubViewer:
             cntlr.addToLog(f"The viewer script cannot be inlined in a stub viewer. {abortGenerationMsg}", messageCode=ERROR_MESSAGE_CODE)
             return

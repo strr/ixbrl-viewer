@@ -37,10 +37,11 @@ def test_inline_script_embeds_the_script(script: Path, tmp_path: Path) -> None:
     builder.createViewer.return_value.save.assert_called_once_with(str(out), zipOutput=False, copyScriptPath=None)
 
 
-def test_inline_script_wins_over_no_copy_script(script: Path, tmp_path: Path) -> None:
+def test_inline_script_not_with_no_copy_script(script: Path, tmp_path: Path) -> None:
     cntlr, builder = controller()
     generateViewer(cntlr, str(tmp_path / "out"), viewerURL=str(script), copyScript=False, inlineScript=True)
-    assert builder.createViewer.call_args.kwargs["scriptUrl"].startswith("data:text/javascript;base64,")
+    builder.createViewer.assert_not_called()
+    assert cntlr.addToLog.call_args.kwargs["messageCode"] == ERROR_MESSAGE_CODE
 
 
 def test_copy_script_is_unchanged(script: Path, tmp_path: Path) -> None:
