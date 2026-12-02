@@ -28,6 +28,7 @@
     - [Using build-viewer.py](#using-build-viewerpy)
   - [Stub viewer mode](#stub-viewer-mode)
   - [Pretty-printed viewer data](#pretty-printed-viewer-data)
+  - [Embedded images and fonts](#embedded-images-and-fonts)
   - [Optional Features](#optional-features)
     - [Feature: Review Mode](#feature-review-mode)
   - [Runtime config](#runtime-config)
@@ -272,6 +273,21 @@ served by a web server.
 The JSON data block is written compactly, without indentation.  For debugging,
 the `--viewer-pretty-json` option writes it indented instead.  The data is the
 same, so the viewer behaves the same.
+
+## Embedded images and fonts
+
+Reports often embed their images and fonts in the document as base64 `data:`
+URIs, which can make up most of its size.  The
+`--viewer-extract-embedded-files` option writes each one to a separate file
+next to the viewer, named by the SHA-256 of its content (e.g.
+`3f5a…c2.png`), and refers to it by that name instead.  An image or font used
+several times is written once.  The viewer document is much smaller, so the
+viewer loads sooner, and the images and fonts load alongside it.
+
+Images (PNG, JPEG, GIF, SVG, WebP, BMP) and fonts (WOFF, WOFF2, TrueType,
+OpenType, EOT) in `src` and similar attributes, and in `url()` values in
+style attributes and `<style>` elements, are moved.  Anything else stays
+where it is.  The files must be served from the same location as the viewer.
 
 ## Optional Features
 

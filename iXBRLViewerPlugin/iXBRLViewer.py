@@ -696,6 +696,9 @@ class iXBRLViewer:
         self.filingDocuments: str | None = None
         self.cntlr = cntlr
         self.assets: list[str] = []
+        # Write images and fonts embedded as data: URIs to separate files
+        # (see embeddedFiles.py)
+        self.extractEmbeddedFiles = False
 
     def addReportAssets(self, assets: list[str]) -> None:
         self.assets.extend(assets)
@@ -719,6 +722,7 @@ class iXBRLViewer:
         :param zipOutput: True if the destination is a zip archive.
         :param copyScriptPath: If provided, the path from where the viewer JS will be copied into the output from.
         """
+        embeddedFiles = self._extractEmbeddedFiles()
         if isinstance(destination, io.BytesIO) or zipOutput: # zip output stream
             # zipfile may be cumulatively added to by inline extraction, EdgarRenderer etc
             filepath: io.BytesIO | str
@@ -771,6 +775,8 @@ class iXBRLViewer:
                 if copyScriptPath is not None:
                     self.cntlr.addToLog(f"Writing script from {copyScriptPath}", messageCode=INFO_MESSAGE_CODE)
                     zout.write(copyScriptPath, copyScriptPath.name)
+                for name, data in embeddedFiles.items():
+                    zout.writestr(name, data)
         elif os.path.isdir(destination):
             # If output is a directory, write each file in the doc set to that
             # directory using its existing filename
@@ -793,8 +799,10 @@ class iXBRLViewer:
                         with z.open(asset) as zf, open(path, "wb") as assetFile:
                             shutil.copyfileobj(zf, assetFile)
 
+            outDirectory = Path(destination)
             if copyScriptPath is not None:
-                self._copyScript(Path(destination), copyScriptPath)
+                self._copyScript(outDirectory, copyScriptPath)
+            self._writeEmbeddedFiles(outDirectory, embeddedFiles)
         else:
             if len(self.files) > 1:
                 self.cntlr.addToLog(
@@ -822,9 +830,35 @@ class iXBRLViewer:
                     filename = os.path.basename(self.filingDocuments)
                     self.cntlr.addToLog(f"Writing {filename}", messageCode=INFO_MESSAGE_CODE)
                     shutil.copy2(self.filingDocuments, os.path.join(os.path.dirname(destination), filename))
+                outDirectory = Path(destination).parent
                 if copyScriptPath is not None:
-                    outDirectory = Path(destination).parent
                     self._copyScript(outDirectory, copyScriptPath)
+                self._writeEmbeddedFiles(outDirectory, embeddedFiles)
+
+    def _extractEmbeddedFiles(self) -> dict[str, bytes]:
+        """
+        If enabled, replace the images and fonts embedded as data: URIs in
+        the documents with the names of separate files, shared across the
+        documents, and return those files' content by name.
+        """
+        if not self.extractEmbeddedFiles:
+            return {}
+        from .embeddedFiles import EmbeddedFiles, externaliseDocument
+        store = EmbeddedFiles()
+        for f in self.files:
+            externaliseDocument(f.xmlDocument, store)
+        self.cntlr.addToLog(
+            f"Moved {store.replaced} embedded images and fonts to {len(store.files)} files ({store.totalSize / 1e6:.1f} MB)",
+            messageCode=INFO_MESSAGE_CODE,
+        )
+        return store.files
+
+    def _writeEmbeddedFiles(self, destDirectory: Path, embeddedFiles: dict[str, bytes]) -> None:
+        for name, data in embeddedFiles.items():
+            path = destDirectory / name
+            # The name is a hash of the content, so an existing file is this one
+            if not path.exists():
+                path.write_bytes(data)
 
     def _copyScript(self, destDirectory: Path, scriptPath: Path) -> None:
         scriptDest = destDirectory / scriptPath.name
